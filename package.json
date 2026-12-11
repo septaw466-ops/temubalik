@@ -1,0 +1,20 @@
+{
+  "name": "temubalik",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "web": "npm run dev --workspace apps/web",
+    "mobile": "npm start --workspace apps/mobile",
+    "build:web": "npm run build --workspace apps/web",
+    "build:shared": "npm run build --workspace packages/shared",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}
