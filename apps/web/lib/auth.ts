@@ -4,6 +4,7 @@ export interface User {
   email: string;
   nomorTelepon?: string;
   createdAt: string;
+  emailConfirmedAt?: string;
 }
 
 interface StoredUser {

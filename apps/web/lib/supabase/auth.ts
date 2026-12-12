@@ -47,6 +47,7 @@ function normalizeEmail(email: string): string {
 function mapSupabaseUserToUser(supabaseUser: {
   id: string;
   email?: string | null;
+  email_confirmed_at?: string | null;
   created_at: string;
   user_metadata?: Record<string, unknown> | null;
 }): User {
@@ -65,6 +66,7 @@ function mapSupabaseUserToUser(supabaseUser: {
         ? metadata.nomor_telepon.trim()
         : undefined,
     createdAt: supabaseUser.created_at,
+    emailConfirmedAt: supabaseUser.email_confirmed_at ?? undefined,
   };
 }
 

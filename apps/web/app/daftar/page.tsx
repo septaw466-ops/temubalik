@@ -16,6 +16,7 @@ export default function DaftarPage() {
   const [nomorTelepon, setNomorTelepon] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -26,6 +27,14 @@ export default function DaftarPage() {
     try {
       const result = await register(nama, email, password, nomorTelepon);
       if (result.success) {
+        if (result.requiresVerification) {
+          setSuccessMessage(
+            `Pendaftaran berhasil untuk ${
+              result.user?.email ?? email
+            }. Silakan periksa inbox email Anda untuk verifikasi sebelum masuk ke dashboard.`
+          );
+          return;
+        }
         const next = pathname === "/masuk" ? "/" : "/laporan";
         router.push(next);
       } else {
@@ -71,6 +80,14 @@ export default function DaftarPage() {
                 role="alert"
               >
                 {error}
+              </div>
+            )}
+            {successMessage && (
+              <div
+                className="mb-6 p-4 rounded-xl bg-[#F0FDF4] text-[#166534] border border-[#86EFAC] text-sm"
+                role="status"
+              >
+                {successMessage}
               </div>
             )}
 

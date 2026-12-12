@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -10,6 +10,8 @@ import { useAuth } from "@/components/AuthProvider";
 export default function MasukPage() {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const verified = searchParams.get("verified");
   const { login, isLoading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,6 +65,15 @@ export default function MasukPage() {
               Selamat datang kembali. Masuk untuk melanjutkan.
             </p>
 
+            {verified === "1" && (
+              <div
+                className="mb-6 p-4 rounded-xl bg-[#F0FDF4] text-[#166534] border border-[#86EFAC] text-sm"
+                role="status"
+              >
+                Email berhasil diverifikasi. Silakan masuk dengan email dan
+                password Anda.
+              </div>
+            )}
             {error && (
               <div
                 className="mb-6 p-4 rounded-xl bg-[#FEF3F2] text-[#C2410C] border border-[#FCA5A5] text-sm"
