@@ -16,7 +16,7 @@ export default function DaftarPage() {
   const [nomorTelepon, setNomorTelepon] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -28,11 +28,7 @@ export default function DaftarPage() {
       const result = await register(nama, email, password, nomorTelepon);
       if (result.success) {
         if (result.requiresVerification) {
-          setSuccessMessage(
-            `Pendaftaran berhasil untuk ${
-              result.user?.email ?? email
-            }. Silakan periksa inbox email Anda untuk verifikasi sebelum masuk ke dashboard.`
-          );
+          setShowVerificationModal(true);
           return;
         }
         const next = pathname === "/masuk" ? "/" : "/laporan";
@@ -82,12 +78,48 @@ export default function DaftarPage() {
                 {error}
               </div>
             )}
-            {successMessage && (
-              <div
-                className="mb-6 p-4 rounded-xl bg-[#F0FDF4] text-[#166534] border border-[#86EFAC] text-sm"
-                role="status"
-              >
-                {successMessage}
+            {showVerificationModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-6">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center border border-[#E5E7EB]">
+                  <div className="mx-auto mb-5">
+                    <svg
+                      className="w-14 h-14 text-[#13527D] animate-pulse"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                      />
+                    </svg>
+                  </div>
+                  <h2 className="text-xl font-bold text-[#111827] mb-2">
+                    Cek email kamu!
+                  </h2>
+                  <p className="text-[#6B7280] text-sm mb-3">
+                    Tautan verifikasi sudah dikirim ke
+                  </p>
+                  <p className="font-semibold text-[#13527D] text-sm mb-5">
+                    {email}
+                  </p>
+                  <p className="text-[#6B7280] text-sm mb-4">
+                    Buka inbox email kamu dan klik tautan verifikasi untuk
+                    mengaktifkan akun TEMUBALIK.
+                  </p>
+                  <p className="text-[11px] text-[#9CA3AF] mb-6">
+                    Jika email tidak ditemukan, silakan periksa folder Spam atau
+                    Promosi.
+                  </p>
+                  <button
+                    onClick={() => setShowVerificationModal(false)}
+                    className="w-full py-3.5 text-sm font-semibold text-white bg-[#13527D] rounded-xl shadow-lg hover:bg-[#0e3f62] hover:shadow-xl transition-all transform hover:-translate-y-0.5"
+                  >
+                    Saya Mengerti
+                  </button>
+                </div>
               </div>
             )}
 
@@ -156,7 +188,32 @@ export default function DaftarPage() {
                 disabled={isSubmitting}
                 className="w-full py-3.5 text-sm font-semibold text-white bg-[#13527D] rounded-xl shadow-lg hover:bg-[#0e3f62] hover:shadow-xl transition-all transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed"
               >
-                {isSubmitting ? "Mendaftar..." : "Daftar"}
+                {isSubmitting ? (
+                  <>
+                    <svg
+                      className="w-4 h-4 mr-2 animate-spin"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      ></circle>
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
+                    </svg>
+                    Memproses...
+                  </>
+                ) : (
+                  "Daftar"
+                )}
               </button>
             </form>
 

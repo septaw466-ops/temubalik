@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/components/AuthProvider";
 
-export default function MasukPage() {
+function MasukContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -67,11 +67,30 @@ export default function MasukPage() {
 
             {verified === "1" && (
               <div
-                className="mb-6 p-4 rounded-xl bg-[#F0FDF4] text-[#166534] border border-[#86EFAC] text-sm"
+                className="mb-6 p-4 rounded-xl bg-[#F0FDF4] text-[#166534] border border-[#86EFAC] text-sm flex items-start gap-3"
                 role="status"
               >
-                Email berhasil diverifikasi. Silakan masuk dengan email dan
-                password Anda.
+                <svg
+                  className="w-5 h-5 mt-0.5 flex-shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#166534]">
+                    Email berhasil diverifikasi!
+                  </h3>
+                  <p className="text-[11px] text-[#166534]/80 mt-0.5">
+                    Silakan masuk dengan email dan password Anda.
+                  </p>
+                </div>
               </div>
             )}
             {error && (
@@ -137,5 +156,23 @@ export default function MasukPage() {
       </main>
       <Footer />
     </div>
+  );
+}
+
+export default function MasukPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex flex-col min-h-svh">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
+            <p className="text-[#6B7280]">Memuat sesi...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    }>
+      <MasukContent />
+    </Suspense>
   );
 }
