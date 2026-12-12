@@ -37,27 +37,6 @@ export default function BaruPage() {
     pelapor: user?.nama ?? "",
   });
 
-  // Halaman ini memerlukan login. Jika sesi belum siap, tampilkan pemuatan.
-  if (isLoading) {
-    return (
-      <div className="flex flex-col min-h-svh">
-        <Navbar />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
-            <p className="text-[#6B7280]">Memuat sesi...</p>
-          </div>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  // Pengguna yang belum login tidak boleh membuat laporan.
-  if (!user) {
-    router.replace("/masuk");
-    return null;
-  }
-
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
@@ -101,6 +80,27 @@ export default function BaruPage() {
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }, [form]);
+
+  // Halaman ini memerlukan login. Jika sesi belum siap, tampilkan pemuatan.
+  if (isLoading) {
+    return (
+      <div className="flex flex-col min-h-svh">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
+            <p className="text-[#6B7280]">Memuat sesi...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  // Pengguna yang belum login tidak boleh membuat laporan.
+  if (!user) {
+    router.replace("/masuk");
+    return null;
+  }
 
   const handleInputChange = (key: keyof Omit<ReportItem, "id">, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
