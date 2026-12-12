@@ -27,8 +27,8 @@ export default function Hero() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
               <a
-                href="#lapor"
-                className="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-[#13527D] rounded-lg shadow-lg hover:bg-[#0e3f62] hover:shadow-xl transition-all transform hover:-translate-y-0.5 cursor-not-allowed opacity-90"
+                href="/laporan/baru"
+                className="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-[#13527D] rounded-lg shadow-lg hover:bg-[#0e3f62] hover:shadow-xl transition-all transform hover:-translate-y-0.5"
               >
                 Lapor Barang Hilang
                 <svg

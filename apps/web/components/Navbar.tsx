@@ -110,47 +110,43 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* Mobile menu button */}
+        {/* Mobile menu button — selalu tampil, baik login maupun logout */}
         <div className="flex items-center gap-3 md:hidden">
+          <button
+            className="inline-flex items-center justify-center p-2 text-[#13527D] rounded-lg hover:bg-[#13527D]/10 transition-colors"
+            aria-label="Buka menu"
+            onClick={() => setIsOpen((prev) => !prev)}
+          >
+            <svg
+              className="w-6 h-6"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={2}
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 6h16M4 12h16m-7 6h7"
+              />
+            </svg>
+          </button>
           {isLoggedIn ? (
-            <>
-              <button
-                onClick={handleLogout}
-                className="w-full text-center px-4 py-2 text-sm font-semibold text-white bg-[#C2410C] rounded-lg hover:bg-[#9B2226] transition-colors shadow-sm"
-              >
-                Keluar
-              </button>
-            </>
+            <button
+              onClick={handleLogout}
+              className="w-full text-center px-4 py-2 text-sm font-semibold text-white bg-[#C2410C] rounded-lg hover:bg-[#9B2226] transition-colors shadow-sm"
+            >
+              Keluar
+            </button>
           ) : (
-            <>
-              <Link
-                href="/masuk"
-                className="text-sm font-medium text-[#374151] hidden sm:block hover:text-[#13527D] transition-colors"
-              >
-                Masuk
-              </Link>
-              <button
-                className="inline-flex items-center justify-center p-2 text-[#13527D] rounded-lg hover:bg-[#13527D]/10 transition-colors"
-                aria-label="Buka menu"
-                onClick={() => setIsOpen((prev) => !prev)}
-              >
-                <svg
-                  className="w-6 h-6"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={2}
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M4 6h16M4 12h16m-7 6h7"
-                  />
-                </svg>
-              </button>
-            </>
+            <Link
+              href="/masuk"
+              className="text-sm font-medium text-[#374151] hover:text-[#13527D] transition-colors"
+            >
+              Masuk
+            </Link>
           )}
         </div>
       </div>
