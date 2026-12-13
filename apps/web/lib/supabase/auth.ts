@@ -182,6 +182,7 @@ async function syncIdentityAfterSupabaseLogin(
  */
 export async function registerSupabase(
   nama: string,
+  username: string,
   email: string,
   password: string,
   nomorTelepon?: string
@@ -189,6 +190,25 @@ export async function registerSupabase(
   // Validasi input dasar
   if (!nama || !nama.trim()) {
     return { success: false, error: "Nama wajib diisi." };
+  }
+  if (!username || !username.trim()) {
+    return { success: false, error: "Username wajib diisi." };
+  }
+  // Normalisasi username: trim, lowercase
+  const normalizedUsername = username.trim().toLowerCase();
+  if (normalizedUsername.length < 3 || normalizedUsername.length > 30) {
+    return {
+      success: false,
+      error: "Username harus 3–30 karakter.",
+    };
+  }
+  const usernameRegex = /^[a-z0-9_-]+$/;
+  if (!usernameRegex.test(normalizedUsername)) {
+    return {
+      success: false,
+      error:
+        "Username hanya boleh huruf kecil, angka, underscore (_), dan strip (-).",
+    };
   }
   if (!email || !email.trim()) {
     return { success: false, error: "Email wajib diisi." };
@@ -213,6 +233,7 @@ export async function registerSupabase(
     options: {
       data: {
         nama: nama.trim(),
+        username: normalizedUsername,
       },
       emailRedirectTo: `${window.location.origin}/auth/confirm`,
     },
@@ -226,6 +247,16 @@ export async function registerSupabase(
       message.includes("duplicate")
     ) {
       return { success: false, error: "Email sudah terdaftar. Silakan masuk." };
+    }
+    if (
+      message.includes("username") ||
+      message.includes("unique") ||
+      message.includes("23505")
+    ) {
+      return {
+        success: false,
+        error: "Username sudah digunakan. Silakan pilih username lain.",
+      };
     }
     return { success: false, error: error.message || "Gagal mendaftar. Coba lagi." };
   }

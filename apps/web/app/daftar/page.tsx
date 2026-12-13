@@ -12,6 +12,7 @@ export default function DaftarPage() {
   const pathname = usePathname();
   const { register, isLoading } = useAuth();
   const [nama, setNama] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [nomorTelepon, setNomorTelepon] = useState("");
   const [password, setPassword] = useState("");
@@ -25,7 +26,13 @@ export default function DaftarPage() {
     setIsSubmitting(true);
 
     try {
-      const result = await register(nama, email, password, nomorTelepon);
+      const result = await register(
+        nama,
+        username,
+        email,
+        password,
+        nomorTelepon
+      );
       if (result.success) {
         if (result.requiresVerification) {
           setShowVerificationModal(true);
@@ -137,6 +144,31 @@ export default function DaftarPage() {
                   placeholder="Contoh: Andi Pratama"
                   className="w-full pl-4 py-3.5 text-sm text-[#111827] bg-[#F7F9FC] border border-[#E5E7EB] rounded-xl focus:ring-2 focus:ring-[#13527D] focus:border-[#13527D] outline-none transition-all"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-[#111827]">
+                  Username <span className="text-[#C2410C]">*</span>
+                </label>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={username}
+                  onChange={(e) => {
+                    const v = e.target.value.toLowerCase().replace(
+                      /[^a-z0-9_-]/g,
+                      ""
+                    );
+                    setUsername(v);
+                  }}
+                  placeholder="contoh: erlangga27"
+                  className="w-full pl-4 py-3.5 text-sm text-[#111827] bg-[#F7F9FC] border border-[#E5E7EB] rounded-xl focus:ring-2 focus:ring-[#13527D] focus:border-[#13527D] outline-none transition-all"
+                />
+                <p className="text-xs text-[#6B7280]">
+                  3–30 karakter, huruf kecil, angka, underscore (_), dan strip
+                  (-)
+                </p>
               </div>
 
               <div className="space-y-2">

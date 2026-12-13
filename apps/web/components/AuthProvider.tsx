@@ -55,6 +55,7 @@ interface AuthContextType {
   isSupabaseUser: boolean;
   register: (
     nama: string,
+    username: string,
     email: string,
     password: string,
     nomorTelepon?: string
@@ -209,12 +210,14 @@ export function AuthProvider({
   const handleRegister = useCallback(
     async (
       nama: string,
+      username: string,
       email: string,
       password: string,
       nomorTelepon?: string
     ) => {
       const result = await registerSupabase(
         nama,
+        username,
         email,
         password,
         nomorTelepon
