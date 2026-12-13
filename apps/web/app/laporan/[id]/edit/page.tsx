@@ -219,7 +219,7 @@ function EditPageContent() {
       status: report.status,
       gambar: report.gambar,
       kategori: report.kategori,
-      pelapor: report.pelapor,
+      pelapor: user?.username ?? "",
     });
     setIsLoading(false);
   }, [id]);

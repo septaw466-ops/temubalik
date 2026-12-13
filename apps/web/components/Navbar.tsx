@@ -70,7 +70,7 @@ export default function Navbar() {
             {isLoggedIn ? (
               <>
                 <span className="text-sm font-medium text-[#6B7280] hidden md:inline">
-                  Halo, {user.nama}
+                  Halo, {user.username ?? "Pengguna TEMUBALIK"}
                 </span>
                 <Link
                   href="/dashboard"
@@ -172,7 +172,7 @@ export default function Navbar() {
               {isLoggedIn ? (
                 <>
                   <p className="block px-3 py-2 text-sm font-medium text-[#6B7280]">
-                    Halo, {user.nama}
+                    Halo, {user.username ?? "Pengguna TEMUBALIK"}
                   </p>
                   <Link
                     href="/dashboard"

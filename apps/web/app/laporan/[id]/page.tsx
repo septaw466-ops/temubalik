@@ -18,7 +18,7 @@ import {
   getClaimsByReportId,
   ClaimStatus,
 } from "@/lib/data";
-import { getUserById, User } from "@/lib/auth";
+import { getReportOwnerUsername } from "@/lib/supabase/auth";
 
 export default function DetailLaporanWrapper() {
   return (
@@ -61,7 +61,7 @@ function DetailLaporanContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingClaim, setExistingClaim] = useState<ClaimStatus | null>(null);
   const [showContactDialog, setShowContactDialog] = useState(false);
-  const [ownerContact, setOwnerContact] = useState<User | null>(null);
+  const [ownerUsername, setOwnerUsername] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -69,12 +69,10 @@ function DetailLaporanContent() {
     const found = getReportById(id);
     setReport(found ?? null);
 
-    if (found && found.userId) {
-      const owner = getUserById(found.userId);
-      setOwnerContact(owner ?? null);
-    } else {
-      setOwnerContact(null);
-    }
+    // Ambil username pemilik laporan via RPC (identitas publik)
+    getReportOwnerUsername(id).then((username) => {
+      setOwnerUsername(username);
+    });
   }, [id]);
 
   useEffect(() => {
@@ -140,7 +138,8 @@ function DetailLaporanContent() {
     !isOwner &&
     !isDummyReport &&
     Boolean(report.userId) &&
-    !report.completed
+    !report.completed &&
+    Boolean(ownerUsername)
   );
 
   const handleDelete = async () => {
@@ -189,8 +188,8 @@ function DetailLaporanContent() {
       const claim = saveClaim(
         id,
         user.id,
-        user.nama,
-        user.email,
+        user.username ?? "",
+        "",
         claimMessage.trim()
       );
 
@@ -277,7 +276,7 @@ function DetailLaporanContent() {
                 <div>
                   <p className="text-sm text-gray-500">Dilaporkan oleh</p>
                   <p className="font-semibold">
-                    {report.pelapor}
+                    {ownerUsername ?? "Pengguna TEMUBALIK"}
                     {isOwner && user && report.userId === user.id && (
                       <span className="ml-2 text-xs font-normal text-[#13527D] bg-[#13527D]/10 px-2 py-0.5 rounded-full border border-[#13527D]/20">
                         Anda (pemilik)
@@ -325,7 +324,7 @@ function DetailLaporanContent() {
                   />
                 ) : null}
 
-                {canContact && ownerContact ? (
+                {canContact && ownerUsername ? (
                   <button
                     type="button"
                     onClick={() => setShowContactDialog(true)}
@@ -423,15 +422,7 @@ function DetailLaporanContent() {
                   Nama Anda
                 </label>
                 <p className="text-sm text-[#6B7280] bg-[#F3F4F6] px-3 py-2 rounded border border-[#E5E7EB]">
-                  {user?.nama ?? ""}
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-[#111827] mb-1">
-                  Email Anda
-                </label>
-                <p className="text-sm text-[#6B7280] bg-[#F3F4F6] px-3 py-2 rounded border border-[#E5E7EB]">
-                  {user?.email ?? ""}
+                  {user?.username ?? ""}
                 </p>
               </div>
               <div>
@@ -468,7 +459,7 @@ function DetailLaporanContent() {
         </div>
       )}
 
-      {showContactDialog && ownerContact && (
+      {showContactDialog && ownerUsername && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 sm:p-6">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
             <h2 className="text-xl font-bold text-[#111827] mb-2">
@@ -480,25 +471,11 @@ function DetailLaporanContent() {
             </p>
             <div className="space-y-3">
               <div>
-                <p className="text-sm text-[#6B7280] font-semibold">Nama</p>
+                <p className="text-sm text-[#6B7280] font-semibold">Username</p>
                 <p className="text-sm text-[#111827] bg-[#F3F4F6] px-3 py-2 rounded border border-[#E5E7EB]">
-                  {ownerContact.nama}
+                  {ownerUsername}
                 </p>
               </div>
-              <div>
-                <p className="text-sm text-[#6B7280] font-semibold">Email</p>
-                <p className="text-sm text-[#111827] bg-[#F3F4F6] px-3 py-2 rounded border border-[#E5E7EB]">
-                  {ownerContact.email}
-                </p>
-              </div>
-              {ownerContact.nomorTelepon && (
-                <div>
-                  <p className="text-sm text-[#6B7280] font-semibold">Nomor Telepon</p>
-                  <p className="text-sm text-[#111827] bg-[#F3F4F6] px-3 py-2 rounded border border-[#E5E7EB]">
-                    {ownerContact.nomorTelepon}
-                  </p>
-                </div>
-              )}
             </div>
             <button
               type="button"

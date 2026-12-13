@@ -491,7 +491,7 @@ export function saveClaim(
   if (typeof window === 'undefined') return null;
 
   // Validasi input
-  if (!reportId || !claimerId || !claimerName || !claimerEmail || !message) {
+  if (!reportId || !claimerId || !claimerName || !message) {
     return null;
   }
 

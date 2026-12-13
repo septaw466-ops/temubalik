@@ -390,3 +390,60 @@ export async function getSupabaseSession(): Promise<SupabaseSession | null> {
 
   return mapSupabaseSession(session);
 }
+
+/**
+ * Mengambil username dari public.profiles berdasarkan userId.
+ *
+ * Hanya dapat membaca profil milik sendiri karena RLS profiles
+ * membatasi SELECT pada auth.uid() = id.
+ * Username adalah identitas publik, nama dan email tetap privat.
+ */
+export async function getProfileUsername(userId: string): Promise<string | null> {
+  if (!userId || userId.trim() === '') return null;
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .single();
+
+  if (error || !data) return null;
+  return data.username ?? null;
+}
+
+/**
+ * Mengambil username pemilik laporan melalui RPC get_report_owner_username().
+ *
+ * Hanya mengembalikan username, tidak expose nama lengkap, email, atau telepon.
+ * Dapat dipanggil oleh siapa saja (termasuk anon) untuk laporan yang publik.
+ */
+export async function getReportOwnerUsername(reportId: string): Promise<string | null> {
+  if (!reportId || reportId.trim() === '') return null;
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('get_report_owner_username', {
+    p_report_id: reportId,
+  });
+
+  if (error || !data) return null;
+  return data ?? null;
+}
+
+/**
+ * Mengambil username pengklaim melalui RPC get_claimer_username().
+ *
+ * Hanya dapat dipanggil oleh pengklaim atau pemilik laporan.
+ * Mengembalikan null jika pemanggil tidak berwenang.
+ */
+export async function getClaimerUsername(claimId: string): Promise<string | null> {
+  if (!claimId || claimId.trim() === '') return null;
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('get_claimer_username', {
+    p_claim_id: claimId,
+  });
+
+  if (error || !data) return null;
+  return data ?? null;
+}

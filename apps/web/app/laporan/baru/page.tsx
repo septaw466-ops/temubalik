@@ -34,7 +34,7 @@ export default function BaruPage() {
     status: "hilang",
     gambar: "",
     kategori: "",
-    pelapor: user?.nama ?? "",
+    pelapor: user?.username ?? "",
   });
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);

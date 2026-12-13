@@ -15,6 +15,7 @@ import {
   loginSupabase,
   logoutSupabase,
   getSupabaseUser,
+  getProfileUsername,
 } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 
@@ -104,6 +105,26 @@ export function AuthProvider({
     }
   };
 
+  const loadProfileAndSetUser = async (
+    mapped: User,
+    seq: number
+  ) => {
+    let username: string | undefined;
+    try {
+      const profileUsername = await getProfileUsername(mapped.id);
+      if (profileUsername) {
+        username = profileUsername;
+      }
+    } catch {
+      // Abaikan error pengambilan profil, username tetap undefined
+    }
+    if (!mountedRef.current || seq !== sessionSeqRef.current) return;
+    setUser({ ...mapped, username });
+    setIsEmailVerified(true);
+    setIsSupabaseUser(true);
+    setActiveUserIdsSingle(mapped.id);
+  };
+
   useEffect(() => {
     mountedRef.current = true;
 
@@ -118,10 +139,7 @@ export function AuthProvider({
         }
         const verified = !!supabaseUser?.emailConfirmedAt;
         if (verified && supabaseUser) {
-          setUser(supabaseUser);
-          setIsEmailVerified(true);
-          setIsSupabaseUser(true);
-          setActiveUserIdsSingle(supabaseUser.id);
+          loadProfileAndSetUser(supabaseUser, mySeq);
         } else {
           setUser(null);
           setIsEmailVerified(false);
@@ -180,10 +198,7 @@ export function AuthProvider({
             const mapped = mapSupabaseSessionUser(
               session.user as SupabaseSessionUser
             );
-            setUser(mapped);
-            setIsEmailVerified(true);
-            setIsSupabaseUser(true);
-            setActiveUserIdsSingle(mapped.id);
+            loadProfileAndSetUser(mapped, mySeq);
           }
           break;
         case "SIGNED_OUT":
@@ -245,11 +260,8 @@ export function AuthProvider({
         };
       }
 
-      if (mountedRef.current) {
-        setUser(result.user);
-        setIsEmailVerified(true);
-        setIsSupabaseUser(true);
-        setActiveUserIdsSingle(result.user.id);
+      if (mountedRef.current && result.session && result.user) {
+        loadProfileAndSetUser(result.user, sessionSeqRef.current);
       }
 
       return {
@@ -277,11 +289,8 @@ export function AuthProvider({
         };
       }
 
-      if (mountedRef.current) {
-        setUser(result.user);
-        setIsEmailVerified(true);
-        setIsSupabaseUser(true);
-        setActiveUserIdsSingle(result.user.id);
+      if (mountedRef.current && result.user) {
+        loadProfileAndSetUser(result.user, sessionSeqRef.current);
       }
 
       return {
