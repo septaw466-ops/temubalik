@@ -17,7 +17,6 @@ function MasukContent() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -149,6 +148,15 @@ function MasukContent() {
                 className="font-medium text-[#13527D] hover:underline transition-colors"
               >
                 Daftar sekarang
+              </Link>
+            </p>
+            <p className="mt-2 text-center text-sm text-[#6B7280]">
+              Lupa password?{" "}
+              <Link
+                href="/auth/lupa-sandi"
+                className="font-medium text-[#13527D] hover:underline transition-colors"
+              >
+                Atur ulang password
               </Link>
             </p>
           </div>
