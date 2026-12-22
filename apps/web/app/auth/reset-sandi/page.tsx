@@ -28,13 +28,23 @@ export default function ResetSandiPage() {
     const typeParam = params.get("type");
 
     // Hanya terima type=recovery (dari resetPasswordForEmail melalui PKCE).
-    // type=recovery bukan bukti autentikasi — hanya penanda bahwa pengguna
-    // datang melalui tautan email. Sesi masih harus diverifikasi via getUser().
+    // PENTING: type=recovery di URL bukan bukti bahwa proses recovery berhasil.
+    // Parameter URL dapat ditambahkan secara manual oleh siapa saja. getUser()
+    // hanya memvalidasi bahwa ada sesi yang aktif, tidak membuktikan asal
+    // sesi berasal dari proses recovery email.
+    //
+    // Dengan batasan Supabase Free (tidak dapat edit template email, tidak
+    // dapat Custom SMTP), tidak ada cara untuk secara kriptografis membuktikan
+    // bahwa sesi aktif berasal dari proses recovery. Implementasi ini hanya
+    // memastikan bahwa pengguna tidak dapat mengubah password AKUN LAIN —
+    // updateUser() selalu berjalan pada milik sesi yang sedang aktif.
     if (typeParam === "recovery") {
       setType(typeParam);
       periksaSesi();
     } else if (typeParam) {
-      setError("Tautan reset password tidak valid atau sudah kedaluwarsa.");
+      setError(
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+      );
     }
   }, []);
 
@@ -49,7 +59,7 @@ export default function ResetSandiPage() {
 
       if (error || !data?.user) {
         setError(
-          "Sesi tidak tersedia. Silakan buka tautan reset password dari email Anda lagi.",
+          "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
         );
         setIsCheckingSession(false);
         return;
@@ -58,7 +68,9 @@ export default function ResetSandiPage() {
       // Sesi tersedia melalui cookie SSR: lanjutkan ke formulir password baru.
       setSessionReady(true);
     } catch {
-      setError("Terjadi kesalahan memeriksa sesi. Silakan coba lagi.");
+      setError(
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+      );
       setIsCheckingSession(false);
     } finally {
       setIsCheckingSession(false);
@@ -76,12 +88,16 @@ export default function ResetSandiPage() {
 
     // type=recovery bukan bukti autentikasi. Harus ada session yang valid.
     if (!type || type !== "recovery") {
-      setError("Tautan reset password tidak valid.");
+      setError(
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+      );
       processedRef.current = false;
       return;
     }
     if (!sessionReady) {
-      setError("Sesi tidak tersedia. Silakan buka tautan reset password lagi.");
+      setError(
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+      );
       processedRef.current = false;
       return;
     }
@@ -104,7 +120,7 @@ export default function ResetSandiPage() {
       const { data, error: userError } = await supabase.auth.getUser();
       if (userError || !data?.user) {
         setError(
-          "Sesi tidak valid atau sudah kedaluwarsa. Silakan buka tautan reset password lagi.",
+          "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
         );
         processedRef.current = false;
         return;
@@ -116,7 +132,22 @@ export default function ResetSandiPage() {
       });
 
       if (updateError) {
-        setError(updateError.message || "Gagal mengubah password.");
+        const updateErrorMessage = (updateError.message || "").toLowerCase();
+        const isWeakPassword =
+          updateErrorMessage.includes("weak") ||
+          updateErrorMessage.includes("at least") ||
+          updateErrorMessage.includes("karakter") ||
+          updateErrorMessage.includes("lemah");
+
+        if (isWeakPassword) {
+          setError(
+            "Password terlalu lemah. Gunakan password yang lebih kuat (minimal 6 karakter).",
+          );
+        } else {
+          setError(
+            "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+          );
+        }
         processedRef.current = false;
         return;
       }
@@ -129,7 +160,7 @@ export default function ResetSandiPage() {
       setSuccess(true);
     } catch {
       setError(
-        "Terjadi kesalahan. Silakan coba lagi atau meminta tautan reset password baru.",
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
       );
       processedRef.current = false;
     } finally {
@@ -201,6 +232,16 @@ export default function ResetSandiPage() {
                 role="alert"
               >
                 {error}
+              </div>
+            )}
+            {error && error.includes("sudah tidak valid") && (
+              <div className="mb-6">
+                <Link
+                  href="/auth/lupa-sandi"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline"
+                >
+                  Minta link reset password baru <span aria-hidden="true">→</span>
+                </Link>
               </div>
             )}
 

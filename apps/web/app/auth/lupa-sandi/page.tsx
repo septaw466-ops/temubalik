@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -11,6 +11,16 @@ export default function LupaSandiPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("error") === "invalid_link") {
+      setError(
+        "Link reset password sudah tidak valid, sudah digunakan, atau kedaluwarsa. Silakan minta link reset password yang baru.",
+      );
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,6 +112,11 @@ export default function LupaSandiPage() {
                     {error}
                   </div>
                 )}
+                <p className="mb-6 text-center text-sm text-[#6B7280]">
+                  Buka tautan setelah email diterima. Gunakan browser atau
+                  perangkat yang sama dengan saat meminta reset password. Jika
+                  tautan tidak valid, silakan minta tautan baru di bawah ini.
+                </p>
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div className="space-y-2">
                     <label className="block text-sm font-semibold text-[#111827]">

@@ -10,18 +10,24 @@ export async function GET(request: Request) {
   // Jika URL memiliki authorization code dari callback PKCE Supabase.
   if (code) {
     const supabase = await createClient()
+    const isRecovery = type === 'recovery'
 
     try {
       const { error } = await supabase.auth.exchangeCodeForSession(code)
 
       if (error) {
         return NextResponse.redirect(
-          new URL("/masuk?confirmationError=1", request.url)
+          new URL(
+            isRecovery
+              ? "/auth/lupa-sandi?error=invalid_link"
+              : "/masuk?confirmationError=1",
+            request.url
+          )
         )
       }
 
       // Jika callback adalah untuk recovery password, arahkan ke halaman reset.
-      if (type === 'recovery') {
+      if (isRecovery) {
         return NextResponse.redirect(
           new URL("/auth/reset-sandi?type=recovery", request.url)
         )
@@ -31,7 +37,12 @@ export async function GET(request: Request) {
       return NextResponse.redirect(new URL("/masuk?verified=1", request.url))
     } catch {
       return NextResponse.redirect(
-        new URL("/masuk?confirmationError=1", request.url)
+        new URL(
+          isRecovery
+            ? "/auth/lupa-sandi?error=invalid_link"
+            : "/masuk?confirmationError=1",
+          request.url
+        )
       )
     }
   }
@@ -64,6 +75,11 @@ export async function GET(request: Request) {
 
   // Parameter tidak lengkap: tidak ada code dan tidak ada token_hash+type.
   return NextResponse.redirect(
-    new URL("/masuk?confirmationError=1", request.url)
+    new URL(
+      type === 'recovery'
+        ? "/auth/lupa-sandi?error=invalid_link"
+        : "/masuk?confirmationError=1",
+      request.url
+    )
   )
 }
