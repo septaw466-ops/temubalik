@@ -7,12 +7,13 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ReportImage from "@/components/ReportImage";
 import {
-  DUMMY_REPORTS,
   CATEGORIES,
   ReportItem,
   ReportStatus,
   getAllReports,
+  reportSortTime,
 } from "@/lib/data";
+import { getAllReportsDb } from "@/lib/supabase/reports";
 
 const STATUS_FILTERS: { value: ReportStatus | "semua"; label: string }[] = [
   { value: "semua", label: "Semua" },
@@ -69,7 +70,9 @@ function LaporanPageContent() {
   const [searchQuery, setSearchQuery] = useState(urlSearch);
   const [categoryFilter, setCategoryFilter] = useState(urlCategory);
   const [statusFilter, setStatusFilter] = useState<ReportStatus | "semua">(urlStatus);
-  const [allReports, setAllReports] = useState<ReportItem[]>(DUMMY_REPORTS);
+  const [allReports, setAllReports] = useState<ReportItem[]>([]);
+  const [dbLoading, setDbLoading] = useState(true);
+  const [dbError, setDbError] = useState<Error | null>(null);
 
   const hasActiveFilters =
     searchQuery !== "" || categoryFilter !== "semua" || statusFilter !== "semua";
@@ -86,11 +89,42 @@ function LaporanPageContent() {
   };
 
   useEffect(() => {
-    setAllReports(getAllReports());
+    let cancelled = false;
 
-    const handleStorage = () => setAllReports(getAllReports());
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    async function loadReports() {
+      setDbLoading(true);
+      setDbError(null);
+
+      // Ambil laporan dari Supabase DB
+      let dbReports: ReportItem[] = [];
+      try {
+        dbReports = await getAllReportsDb();
+      } catch (err) {
+        setDbError(err instanceof Error ? err : new Error("Gagal memuat laporan dari server."));
+        dbReports = [];
+      }
+
+      // Ambil laporan legacy dari localStorage
+      const localReports = getAllReports();
+
+      // Gabungkan: prioritaskan Supabase DB, deduplikasi berdasarkan id
+      const dbIds = new Set(dbReports.map((r) => r.id));
+      let merged = [...dbReports, ...localReports.filter((r) => !dbIds.has(r.id))];
+
+      // Urutkan seluruh hasil berdasarkan waktu pembuatan terbaru (descending)
+      merged.sort((a, b) => reportSortTime(b) - reportSortTime(a));
+
+      if (!cancelled) {
+        setAllReports(merged);
+        setDbLoading(false);
+      }
+    }
+
+    loadReports();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // URL adalah sumber utama state kategori. Sinkronisasi nilai kategori dari
@@ -167,7 +201,7 @@ function LaporanPageContent() {
             <div>
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline transition-colors"
+                className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline transition-colors mb-4"
               >
                 ← Kembali ke Beranda
               </Link>
@@ -316,7 +350,7 @@ function ReportCard({ report }: { report: ReportItem }) {
 
   return (
     <Link
-      href={`/laporan/${report.id}`}
+      href={`/laporan/${report.id}?from=/laporan`}
       className="group block bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden hover:shadow-xl hover:border-[#13527D]/30 transition-all hover:-translate-y-1"
     >
       <div className="relative h-48 overflow-hidden">

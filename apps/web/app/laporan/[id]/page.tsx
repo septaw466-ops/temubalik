@@ -1,38 +1,45 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
 import ActionButton from "./Actionbutton";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ReportImage from "@/components/ReportImage";
 import { useAuth } from "@/components/AuthProvider";
 import {
   getReportById,
+  isSameUser,
   ReportItem,
   deleteReport,
-  DUMMY_REPORTS,
   saveClaim,
   canClaimReport,
   getClaimsByReportId,
   ClaimStatus,
 } from "@/lib/data";
 import { getReportOwnerUsername } from "@/lib/supabase/auth";
+import { getReportByIdDb, deleteReportDb } from "@/lib/supabase/reports";
 
 export default function DetailLaporanWrapper() {
+  const router = useRouter();
+
+  const handleBack = useCallback(() => {
+    router.push("/laporan");
+  }, [router]);
+
   return (
     <Suspense fallback={
       <div className="flex flex-col min-h-svh">
         <Navbar />
         <main className="flex-1 py-12">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Link
-              href="/laporan"
+            <button
+              onClick={handleBack}
               className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline mb-8"
             >
               ← Kembali ke Daftar Laporan
-            </Link>
+            </button>
             <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
               <h1 className="text-2xl font-bold text-[#111827] mb-2">Memuat Laporan</h1>
               <p className="text-[#6B7280] mb-6">
@@ -62,14 +69,83 @@ function DetailLaporanContent() {
   const [existingClaim, setExistingClaim] = useState<ClaimStatus | null>(null);
   const [showContactDialog, setShowContactDialog] = useState(false);
   const [ownerUsername, setOwnerUsername] = useState<string | null>(null);
+  const [isDbReport, setIsDbReport] = useState<boolean | null>(null);
+  const [isLoadingReport, setIsLoadingReport] = useState(true);
+  const [reportError, setReportError] = useState<string | null>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Rute internal yang diizinkan sebagai sumber navigasi kembali.
+  // Hanya path yang dimiliki aplikasi, mencegah open redirect.
+  const ALLOWED_BACK_ROUTES = ["/", "/dashboard", "/laporan", "/laporan/baru"];
+
+  const fromParam = searchParams.get("from");
+  const backRoute =
+    fromParam && ALLOWED_BACK_ROUTES.includes(fromParam)
+      ? fromParam
+      : "/laporan";
+
+  const handleBack = useCallback(() => {
+    router.push(backRoute);
+  }, [router, backRoute]);
 
   useEffect(() => {
-    if (!id) return;
-    const found = getReportById(id);
-    setReport(found ?? null);
+    if (!id) {
+      setReport(null);
+      setIsLoadingReport(false);
+      setReportError(null);
+      return;
+    }
 
-    // Ambil username pemilik laporan via RPC (identitas publik)
+    let cancelled = false;
+
+    async function fetchReport() {
+      setIsLoadingReport(true);
+      setReportError(null);
+
+      // 1. Cari di Supabase terlebih dahulu (data asli prioritas)
+      try {
+        const dbFound = await getReportByIdDb(id);
+        if (!cancelled && dbFound) {
+          setReport(dbFound);
+          setIsDbReport(true);
+          setIsLoadingReport(false);
+          return;
+        }
+      } catch (err) {
+        // Jika Supabase gagal, lanjutkan ke fallback localStorage
+        if (!cancelled) {
+          setReportError(
+            err instanceof Error ? err.message : "Gagal memuat laporan dari server."
+          );
+        }
+      }
+
+      // 2. Fallback ke localStorage untuk laporan legacy
+      const localFound = getReportById(id);
+      if (!cancelled && localFound) {
+        setReport(localFound);
+        setIsDbReport(false);
+        setIsLoadingReport(false);
+        return;
+      }
+
+      if (!cancelled) {
+        setReport(null);
+        setIsLoadingReport(false);
+      }
+    }
+
+    fetchReport();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Ambil username pemilik laporan via RPC (identitas publik)
+  useEffect(() => {
+    if (!id) return;
     getReportOwnerUsername(id).then((username) => {
       setOwnerUsername(username);
     });
@@ -78,7 +154,7 @@ function DetailLaporanContent() {
   useEffect(() => {
     if (!id || !user) return;
     const claims = getClaimsByReportId(id);
-    const userClaim = claims.find((c) => c.claimerId === user.id);
+    const userClaim = claims.find((c) => isSameUser(c.claimerId, user.id));
     if (userClaim) {
       setExistingClaim(userClaim.status);
     } else {
@@ -86,29 +162,77 @@ function DetailLaporanContent() {
     }
   }, [id, user]);
 
+  if (isLoadingReport) {
+    return (
+      <div className="flex flex-col min-h-svh">
+        <Navbar />
+        <main className="flex-1 py-12">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <button
+              onClick={handleBack}
+              className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline mb-8"
+            >
+              ← Kembali ke Daftar Laporan
+            </button>
+            <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
+              <h1 className="text-2xl font-bold text-[#111827] mb-2">Memuat Laporan</h1>
+              <p className="text-[#6B7280] mb-6">
+                Mohon tunggu sebentar...
+              </p>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (reportError) {
+    return (
+      <div className="flex flex-col min-h-svh">
+        <Navbar />
+        <main className="flex-1 py-12">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <button
+              onClick={handleBack}
+              className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline mb-8"
+            >
+              ← Kembali ke Daftar Laporan
+            </button>
+            <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
+              <h1 className="text-2xl font-bold text-[#111827] mb-2">Gagal Memuat Laporan</h1>
+              <p className="text-[#6B7280] mb-6">{reportError}</p>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   if (!report) {
     return (
       <div className="flex flex-col min-h-svh">
         <Navbar />
         <main className="flex-1 py-12">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Link
-              href="/laporan"
+            <button
+              onClick={handleBack}
               className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline mb-8"
             >
               ← Kembali ke Daftar Laporan
-            </Link>
+            </button>
             <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
               <h1 className="text-2xl font-bold text-[#111827] mb-2">Laporan Tidak Ditemukan</h1>
               <p className="text-[#6B7280] mb-6">
                 Laporan yang Anda cari tidak tersedia atau sudah dihapus.
               </p>
-              <Link
-                href="/laporan"
+              <button
+                onClick={handleBack}
                 className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline"
               >
                 Kembali ke Daftar Laporan
-              </Link>
+              </button>
             </div>
           </div>
         </main>
@@ -118,16 +242,16 @@ function DetailLaporanContent() {
   }
 
   const isLost = report.status === "hilang";
-  const isDummyReport = DUMMY_REPORTS.some((r) => r.id === report.id);
-  // Hanya pemilik laporan (yang memiliki userId yang cocok) yang boleh mengedit/menghapus.
-  const isOwner = Boolean(user && report.userId && report.userId === user.id);
-  // Laporan dummy bawaan dan laporan lama tanpa userId tidak dapat diedit/dihapus.
-  const canEdit = isOwner && !isDummyReport && Boolean(report.userId);
-  const canDelete = isOwner && !isDummyReport && Boolean(report.userId);
+  // Hanya pemilik laporan (yang memiliki userId yang cocok melalui identity mapping) yang boleh mengedit/menghapus.
+  const isOwner = Boolean(
+    user && report.userId && isSameUser(report.userId ?? '', user.id)
+  );
+  // Laporan lama tanpa userId tidak dapat diedit/dihapus.
+  const canEdit = isOwner && Boolean(report.userId);
+  const canDelete = isOwner && Boolean(report.userId);
   const canClaim = Boolean(
     user &&
     !isOwner &&
-    !isDummyReport &&
     Boolean(report.userId) &&
     !report.completed &&
     !existingClaim
@@ -136,7 +260,6 @@ function DetailLaporanContent() {
   const canContact = Boolean(
     user &&
     !isOwner &&
-    !isDummyReport &&
     Boolean(report.userId) &&
     !report.completed &&
     Boolean(ownerUsername)
@@ -145,9 +268,15 @@ function DetailLaporanContent() {
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      const success = await deleteReport(report.id);
+      // Gunakan fungsi delete yang sesuai dengan sumber laporan
+      let success = false;
+      if (isDbReport) {
+        success = await deleteReportDb(report.id);
+      } else {
+        success = await deleteReport(report.id);
+      }
       if (success) {
-        router.push("/laporan");
+        handleBack();
       } else {
         setIsDeleting(false);
         setShowDeleteDialog(false);
@@ -216,12 +345,12 @@ function DetailLaporanContent() {
       <main className="flex-1 py-12">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
-          <Link
-            href="/laporan"
+          <button
+            onClick={handleBack}
             className="inline-flex items-center gap-2 text-sm font-medium text-[#13527D] hover:underline mb-8"
           >
             ← Kembali ke daftar laporan
-          </Link>
+          </button>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
 
@@ -277,7 +406,7 @@ function DetailLaporanContent() {
                   <p className="text-sm text-gray-500">Dilaporkan oleh</p>
                   <p className="font-semibold">
                     {ownerUsername ?? "Pengguna TEMUBALIK"}
-                    {isOwner && user && report.userId === user.id && (
+                    {isOwner && user && isSameUser(report.userId ?? '', user.id) && (
                       <span className="ml-2 text-xs font-normal text-[#13527D] bg-[#13527D]/10 px-2 py-0.5 rounded-full border border-[#13527D]/20">
                         Anda (pemilik)
                       </span>
@@ -353,12 +482,12 @@ function DetailLaporanContent() {
                   </button>
                 ) : null}
 
-                <Link
-                  href="/laporan"
+                <button
+                  onClick={handleBack}
                   className="block text-center px-6 py-3 border border-[#13527D] text-[#13527D] rounded-xl font-semibold hover:bg-blue-50 transition-colors"
                 >
                   Kembali ke laporan
-                </Link>
+                </button>
               </div>
             </div>
 

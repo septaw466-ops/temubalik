@@ -6,13 +6,11 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/components/AuthProvider";
 import {
-  DUMMY_REPORTS,
   CATEGORIES,
   ReportItem,
   ReportStatus,
-  generateReportId,
-  saveReport,
 } from "@/lib/data";
+import { insertReport } from "@/lib/supabase/reports";
 import { save as savePhoto } from "@/lib/photoStore";
 
 const today = new Date().toISOString().split("T")[0];
@@ -172,29 +170,23 @@ export default function BaruPage() {
     setIsSubmitting(true);
 
     try {
-      // 1. Buat ID terlebih dahulu sebelum foto dan laporan disimpan
-      const reportId = generateReportId();
+      // 1. Buat laporan di Supabase
+      const { gambar: _, ...reportData } = form;
+      const saved = await insertReport(reportData, null);
 
-      // 2. Simpan laporan ke localStorage (gambar sebagai referensi ID foto di IndexedDB)
-      const reportToSave: Omit<ReportItem, "id"> = {
-        ...form,
-        gambar: selectedFile ? reportId : "",
-      };
-
-      const saved = saveReport(reportToSave, reportId);
       if (!saved) {
         setSubmitMessage({
           type: "error",
-          text: "Anda harus masuk untuk membuat laporan.",
+          text: "Gagal menyimpan laporan ke server. Coba lagi.",
         });
         return;
       }
 
-      // 3. Simpan foto ke IndexedDB menggunakan ID yang sama dengan laporan
+      // 2. Simpan foto ke IndexedDB menggunakan ID laporan baru dari Supabase
       if (selectedFile) {
         try {
           await savePhoto({
-            id: reportId,
+            id: saved.id,
             blob: selectedFile,
             mimeType: selectedFile.type,
             size: selectedFile.size,
@@ -202,10 +194,10 @@ export default function BaruPage() {
           });
           setSubmitMessage({
             type: "success",
-            text: "Laporan dan foto berhasil disimpan.",
+            text: "Laporan berhasil disimpan.",
           });
         } catch {
-          // Foto gagal disimpan, laporan tetap ada di localStorage
+          // Foto gagal disimpan, laporan tetap ada di Supabase
           setSubmitMessage({
             type: "error",
             text:
@@ -218,7 +210,7 @@ export default function BaruPage() {
 
       // Tunggu sedikit agar pesan sukses terlihat, lalu alihkan ke detail
       setTimeout(() => {
-        router.push(`/laporan/${saved.id}`);
+        router.push(`/laporan/${saved.id}?from=/laporan`);
       }, 800);
     } catch {
       setSubmitMessage({ type: "error", text: "Gagal menyimpan laporan. Coba lagi." });

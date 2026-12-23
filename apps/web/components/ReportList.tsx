@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import ReportImage from "@/components/ReportImage";
 import {
-  DUMMY_REPORTS,
   ReportItem,
   getAllReports,
   reportSortTime,
 } from "@/lib/data";
+import { getAllReportsDb } from "@/lib/supabase/reports";
 
 const statusConfig: Record<string, { label: string; bg: string; text: string; border: string }> = {
   hilang: {
@@ -26,14 +26,50 @@ const statusConfig: Record<string, { label: string; bg: string; text: string; bo
 };
 
 export default function ReportList() {
-  const [reports, setReports] = useState<ReportItem[]>(DUMMY_REPORTS);
+  const [reports, setReports] = useState<ReportItem[]>([]);
+  const [dbLoading, setDbLoading] = useState(true);
+  const [dbError, setDbError] = useState<Error | null>(null);
 
   useEffect(() => {
-    setReports(getAllReports());
+    let cancelled = false;
 
-    const handleStorage = () => setReports(getAllReports());
+    async function loadReports() {
+      setDbLoading(true);
+      setDbError(null);
+
+      // Ambil laporan dari Supabase DB
+      let dbReports: ReportItem[] = [];
+      try {
+        dbReports = await getAllReportsDb();
+      } catch (err) {
+        setDbError(err instanceof Error ? err : new Error("Gagal memuat laporan dari server."));
+        dbReports = [];
+      }
+
+      // Ambil laporan legacy dari localStorage
+      const localReports = getAllReports();
+
+      // Gabungkan: prioritaskan Supabase DB, deduplikasi berdasarkan id
+      const dbIds = new Set(dbReports.map((r) => r.id));
+      const merged = [...dbReports, ...localReports.filter((r) => !dbIds.has(r.id))];
+
+      // Urutkan terbaru ke terlama
+      merged.sort((a, b) => reportSortTime(b) - reportSortTime(a));
+
+      if (!cancelled) {
+        setReports(merged);
+        setDbLoading(false);
+      }
+    }
+
+    loadReports();
+
+    const handleStorage = () => loadReports();
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   // Urutkan terbaru ke terlama menggunakan reportSortTime (createdAt atau
@@ -87,7 +123,7 @@ function ReportCard({ report }: { report: ReportItem }) {
 
   return (
     <Link
-      href={`/laporan/${report.id}`}
+      href={`/laporan/${report.id}?from=/laporan`}
       className="group block bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden hover:shadow-xl hover:border-[#13527D]/30 transition-all hover:-translate-y-1 cursor-pointer"
     >
       <div className="relative h-48 overflow-hidden">

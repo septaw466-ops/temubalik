@@ -9,12 +9,13 @@ import ReportImage from "@/components/ReportImage";
 import { useAuth } from "@/components/AuthProvider";
 import {
   CATEGORIES,
-  DUMMY_REPORTS,
   ReportItem,
   ReportStatus,
   getReportById,
+  isSameUser,
   updateReport,
 } from "@/lib/data";
+import { getReportByIdDb, updateReportDb } from "@/lib/supabase/reports";
 import { save as savePhoto, get as getPhoto, delete as deletePhoto } from "@/lib/photoStore";
 
 const today = new Date().toISOString().split("T")[0];
@@ -69,6 +70,8 @@ function EditPageContent() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [stagingId, setStagingId] = useState<string | null>(null);
   const [originalReport, setOriginalReport] = useState<ReportItem | null>(null);
+  const [isDbReport, setIsDbReport] = useState<boolean | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const stagingInProgressRef = useRef(false);
@@ -188,41 +191,91 @@ function EditPageContent() {
       setIsLoading(false);
       return;
     }
-    const report = getReportById(id);
-    if (!report) {
-      setIsLoading(false);
-      return;
-    }
-    // Jangan izinkan edit data dummy bawaan
-    const isDummy = DUMMY_REPORTS.some((r) => r.id === id);
-    if (isDummy) {
-      setIsLoading(false);
-      return;
-    }
-    // Hanya pemilik laporan yang boleh mengedit
-    if (!user || !report.userId || report.userId !== user.id) {
-      setIsLoading(false);
-      return;
-    }
-    // Laporan lama tanpa userId tidak dapat diedit
-    if (!report.userId) {
-      setIsLoading(false);
-      return;
+    let cancelled = false;
+
+    async function loadReport() {
+      // 1. Coba Supabase terlebih dahulu (sumber utama)
+      try {
+        const dbReport = await getReportByIdDb(id);
+        if (cancelled) return;
+        if (dbReport) {
+          // Hanya pemilik laporan yang boleh mengedit
+          if (
+            !user ||
+            !dbReport.userId ||
+            !isSameUser(dbReport.userId ?? '', user.id)
+          ) {
+            setIsLoading(false);
+            return;
+          }
+          setOriginalReport(dbReport);
+          setIsDbReport(true);
+          setForm({
+            judul: dbReport.judul,
+            deskripsi: dbReport.deskripsi,
+            lokasi: dbReport.lokasi,
+            tanggal: dbReport.tanggal,
+            status: dbReport.status,
+            gambar: dbReport.gambar,
+            kategori: dbReport.kategori,
+            pelapor: user?.username ?? "",
+          });
+          setIsLoading(false);
+          return;
+        }
+      } catch (err) {
+        // Hanya fallback ke localStorage jika laporan tidak ditemukan di Supabase (PGRST116).
+        // Error jaringan, auth, RLS, atau lainnya tidak boleh fallback secara diam-diam.
+        const supabaseErr = err as { code?: string; message?: string };
+        if (supabaseErr?.code !== 'PGRST116') {
+          setReportError(supabaseErr?.message || "Gagal memuat laporan.");
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      // 2. Fallback ke laporan legacy dari localStorage (hanya untuk PGRST116)
+      const localReport = getReportById(id);
+      if (localReport && !cancelled) {
+        if (
+          !user ||
+          !localReport.userId ||
+          !isSameUser(localReport.userId ?? '', user.id)
+        ) {
+          setIsLoading(false);
+          return;
+        }
+        if (!localReport.userId) {
+          setIsLoading(false);
+          return;
+        }
+        setOriginalReport(localReport);
+        setIsDbReport(false);
+        setForm({
+          judul: localReport.judul,
+          deskripsi: localReport.deskripsi,
+          lokasi: localReport.lokasi,
+          tanggal: localReport.tanggal,
+          status: localReport.status,
+          gambar: localReport.gambar,
+          kategori: localReport.kategori,
+          pelapor: user?.username ?? "",
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      if (!cancelled) {
+        setIsLoading(false);
+      }
     }
 
-    setOriginalReport(report);
-    setForm({
-      judul: report.judul,
-      deskripsi: report.deskripsi,
-      lokasi: report.lokasi,
-      tanggal: report.tanggal,
-      status: report.status,
-      gambar: report.gambar,
-      kategori: report.kategori,
-      pelapor: user?.username ?? "",
-    });
-    setIsLoading(false);
-  }, [id]);
+    loadReport();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, user]);
 
   // Effect 1: Tandai komponen sebagai sudah unmount hanya saat benar-benar ditinggalkan.
   // Tidak ada dependency array, sehingga cleanup hanya berjalan sekali saat unmount.
@@ -253,6 +306,111 @@ function EditPageContent() {
     setIsSubmitting(true);
 
     try {
+      // Jika laporan berasal dari Supabase, gunakan updateReportDb
+      if (isDbReport) {
+        let currentStagingId: string | null = null;
+        let photoSavedToStaging = false;
+
+        // Jika ada foto baru, simpan ke IndexedDB (staging) untuk ditampilkan melalui ReportImage
+        if (selectedFile) {
+          currentStagingId = `staging-${id}-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2)}`;
+          setStagingId(currentStagingId);
+          stagingInProgressRef.current = true;
+          try {
+            await savePhoto({
+              id: currentStagingId!,
+              blob: selectedFile,
+              mimeType: selectedFile.type,
+              size: selectedFile.size,
+              createdAt: new Date().toISOString(),
+            });
+            photoSavedToStaging = true;
+          } catch {
+            setSubmitMessage({
+              type: "error",
+              text:
+                "Foto baru gagal disimpan. Laporan akan disimpan tanpa foto baru.",
+            });
+          } finally {
+            if (!mountedRef.current && currentStagingId && !photoSavedToStaging) {
+              deletePhoto(currentStagingId).catch(() => {
+                // Abaikan error saat cleanup setelah unmount.
+              });
+            }
+          }
+        }
+
+        // Untuk laporan Supabase, foto_url dikosongkan (null) dan foto disimpan di IndexedDB
+        // keyed by report.id. Jangan ubah kolom foto_url di Supabase.
+        const photoUrl: string | null | undefined = undefined;
+
+        const updated = await updateReportDb(
+          id,
+          {
+            judul: form.judul,
+            deskripsi: form.deskripsi,
+            lokasi: form.lokasi,
+            tanggal: form.tanggal,
+            status: form.status,
+            kategori: form.kategori,
+          },
+          photoUrl
+        );
+
+        if (!updated) {
+          if (currentStagingId) {
+            try {
+              await deletePhoto(currentStagingId);
+            } catch {
+              // Abaikan error hapus staging
+            }
+            if (mountedRef.current) {
+              setStagingId(null);
+            }
+          }
+          stagingInProgressRef.current = false;
+          setSubmitMessage({
+            type: "error",
+            text: "Gagal memperbarui laporan. Anda mungkin bukan pemilik laporan ini.",
+          });
+          return;
+        }
+
+        // Pindahkan foto staging ke kunci aktif (report.id) di IndexedDB agar
+        // ReportImage dapat menampilkannya. Kolom foto_url di Supabase tetap
+        // tidak diubah (null).
+        if (currentStagingId && photoSavedToStaging) {
+          try {
+            const staged = await getPhoto(currentStagingId);
+            if (staged) {
+              await savePhoto({
+                id: id, // kunci aktif = report.id
+                blob: staged.blob,
+                mimeType: staged.mimeType,
+                size: staged.size,
+                createdAt: new Date().toISOString(),
+              });
+            }
+            await deletePhoto(currentStagingId);
+          } catch {
+            // Abaikan error pemindahan foto; laporan tetap telah diperbarui.
+          }
+          if (mountedRef.current) {
+            setStagingId(null);
+          }
+        }
+        stagingInProgressRef.current = false;
+        setSubmitMessage({ type: "success", text: "Laporan berhasil diperbarui." });
+
+        setTimeout(() => {
+          router.push(`/laporan/${id}`);
+        }, 800);
+        return;
+      }
+
+      // --- Jalur localStorage (legacy) ---
       let currentStagingId: string | null = null;
       let photoSavedToStaging = false;
 
@@ -458,7 +616,24 @@ function EditPageContent() {
     );
   }
 
-  // Jika laporan tidak ditemukan, dummy, atau bukan milik pengguna, arahkan ke detail
+  if (reportError) {
+    return (
+      <div className="flex flex-col min-h-svh">
+        <Navbar />
+        <main className="flex-1 py-12">
+          <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="bg-white p-12 rounded-2xl border border-[#E5E7EB] shadow-sm text-center">
+              <h1 className="text-2xl font-bold text-[#111827] mb-2">Gagal Memuat Laporan</h1>
+              <p className="text-[#6B7280] mb-6">{reportError}</p>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  // Jika laporan tidak ditemukan atau bukan milik pengguna, arahkan ke detail
   if (!originalReport) {
     router.replace(`/laporan/${id}`);
     return null;
