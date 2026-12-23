@@ -99,7 +99,7 @@ function mapSupabaseSession(session: {
  *
  * Kegagalan sinkronisasi tidak membatalkan login Supabase.
  */
-async function syncIdentityAfterSupabaseLogin(
+export async function syncIdentityAfterSupabaseLogin(
   supabaseUser: {
     id: string;
     email?: string | null;
@@ -373,6 +373,448 @@ export async function getSupabaseUser(): Promise<User | null> {
   }
 
   return mapSupabaseUserToUser(user);
+}
+
+/**
+ * Mengubah nama lengkap pengguna di public.profiles.
+ *
+ * Mengambil UUID pengguna dari sesi Supabase Auth yang aktif (bukan dari parameter
+ * yang dikirim halaman) sehingga identitas otorisasi selalu berasal dari sesi
+ * yang terverifikasi. Nama lengkap bersifat privat dan hanya bisa diubah oleh
+ * pemilik profilnya sendiri karena RLS membatasi UPDATE pada auth.uid() = id.
+ */
+export async function updateProfileNama(nama: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  const trimmedNama = nama.trim();
+  if (!trimmedNama) {
+    return { success: false, error: "Nama lengkap wajib diisi." };
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ nama: trimmedNama })
+    .eq('id', user.id);
+
+  if (error) {
+    return { success: false, error: error.message || "Gagal mengubah nama lengkap." };
+  }
+
+  return { success: true };
+}
+
+/**
+ * Mengubah username pengguna di public.profiles.
+ *
+ * Mengambil UUID pengguna dari sesi Supabase Auth yang aktif. Username harus
+ * lowercase, 3–30 karakter, hanya [a-z0-9_-], dan unik case-insensitive.
+ * Unique index database menjadi pengaman utama terhadap duplikasi.
+ */
+export async function updateProfileUsername(username: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  const normalizedUsername = username.trim().toLowerCase();
+  if (!normalizedUsername) {
+    return { success: false, error: "Username wajib diisi." };
+  }
+  if (normalizedUsername.length < 3 || normalizedUsername.length > 30) {
+    return { success: false, error: "Username harus 3–30 karakter." };
+  }
+  const usernameRegex = /^[a-z0-9_-]+$/;
+  if (!usernameRegex.test(normalizedUsername)) {
+    return {
+      success: false,
+      error: "Username hanya boleh huruf kecil, angka, underscore (_), dan strip (-).",
+    };
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ username: normalizedUsername })
+    .eq('id', user.id);
+
+  if (error) {
+    if (error.code === '23505') {
+      return {
+        success: false,
+        error: "Username sudah digunakan. Silakan pilih username lain.",
+      };
+    }
+    return { success: false, error: error.message || "Gagal mengubah username." };
+  }
+
+  return { success: true };
+}
+
+/**
+ * Mengubah alamat email pengguna melalui Supabase Auth.
+ *
+ * Mengambil UUID dari sesi Supabase Auth yang aktif (bukan dari parameter
+ * halaman) sehingga identitas otorisasi selalu berasal dari sesi yang
+ * terverifikasi. Memanggil supabase.auth.updateUser({ email }) yang akan
+ * memicu alur konfirmasi email bawaan Supabase. Email baru tidak aktif
+ * sampai dikonfirmasi melalui tautan konfirmasi.
+ *
+ * Tidak mengubah kolom profiles.email secara langsung.
+ */
+export async function updateProfileEmail(emailBaru: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  const normalizedEmail = emailBaru.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return { success: false, error: "Email wajib diisi." };
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(normalizedEmail)) {
+    return { success: false, error: "Format email tidak valid." };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    email: normalizedEmail,
+  });
+
+  if (error) {
+    return { success: false, error: error.message || "Gagal mengubah email." };
+  }
+
+  return { success: true };
+}
+
+/**
+ * Mengubah password pengguna melalui Supabase Auth.
+ *
+ * Mengambil UUID pengguna dari sesi Supabase Auth yang aktif (bukan dari parameter
+ * yang dikirim halaman) sehingga identitas otorisasi selalu berasal dari sesi
+ * yang terverifikasi. Memanggil supabase.auth.updateUser({ password }) yang akan
+ * memicu alur konfirmasi atau validasi bawaan Supabase sesuai konfigurasi proyek.
+ *
+ * Password baru TIDAK disimpan ke localStorage, database aplikasi, atau log.
+ * Fungsi ini TIDAK memverifikasi password lama — verifikasi password lama
+ * harus ditangani oleh Supabase Auth jika diaktifkan di konfigurasi proyek.
+ */
+export async function updateProfilePassword(passwordBaru: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  if (!passwordBaru || passwordBaru.length < 6) {
+    return {
+      success: false,
+      error: "Password baru minimal 6 karakter.",
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: passwordBaru,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      error: error.message || "Gagal mengubah password.",
+    };
+  }
+
+  return { success: true };
+}
+
+/**
+ * Mengubah nomor telepon pengguna di public.profiles.
+ *
+ * Mengambil UUID dari sesi Supabase Auth yang aktif (bukan dari parameter
+ * halaman) sehingga identitas otorisasi selalu berasal dari sesi yang
+ * terverifikasi. Hanya memperbarui kolom nomor_telepon pada profil milik
+ * pengguna itu sendiri karena RLS membatasi UPDATE pada auth.uid() = id.
+ *
+ * Nomor telepon disimpan sebagai data mentah dan TIDAK ditandai sebagai
+ * terverifikasi karena belum ada mekanisme OTP SMS.
+ */
+export async function updateProfileNomorTelepon(nomor: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  const trimmedNomor = nomor.trim();
+  if (!trimmedNomor) {
+    return { success: false, error: "Nomor telepon wajib diisi." };
+  }
+
+  // Validasi sederhana: hanya angka, plus, spasi, strip, dan kurung
+  const nomorRegex = /^[\d\s\+\-()]+$/;
+  if (!nomorRegex.test(trimmedNomor)) {
+    return {
+      success: false,
+      error: "Nomor telepon hanya boleh berisi angka, spasi, strip (-), kurung, dan plus (+).",
+    };
+  }
+
+  // Hitung jumlah digit (hanya karakter 0-9)
+  const digitCount = trimmedNomor.replace(/\D/g, '').length;
+  if (digitCount < 8 || digitCount > 15) {
+    return {
+      success: false,
+      error: "Nomor telepon harus berisi 8–15 digit.",
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ nomor_telepon: trimmedNomor })
+    .eq('id', user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return { success: false, error: error.message || "Gagal mengubah nomor telepon." };
+  }
+
+  if (!data) {
+    return { success: false, error: "Profil tidak ditemukan. Tidak dapat mengubah nomor telepon." };
+  }
+
+  return { success: true };
+}
+
+/**
+ * Mengunggah foto profil ke bucket Storage profile-photos dan menyimpan
+ * URL publik ke kolom profiles.avatar_url.
+ *
+ * File diunggah ke path {userId}/{fileName} dalam bucket profile-photos.
+ * Maksimal ukuran file: 2 MB (2097152 bytes).
+ * MIME yang diizinkan: image/jpeg, image/png, image/webp.
+ * Hanya pengguna terautentikasi yang dapat mengunggah karena RLS
+ * membatasi operasi tulis pada auth.uid().
+ */
+export async function updateProfileAvatar(file: File): Promise<{
+  success: boolean;
+  avatarUrl?: string;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  // Validasi ukuran file: maksimal 2 MB
+  const MAX_SIZE = 2097152;
+  if (file.size > MAX_SIZE) {
+    return {
+      success: false,
+      error: "Ukuran file terlalu besar. Maksimal 2 MB.",
+    };
+  }
+
+  // Validasi MIME type
+  const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowedMimeTypes.includes(file.type)) {
+    return {
+      success: false,
+      error: "Format file tidak didukung. Gunakan JPEG, PNG, atau WebP.",
+    };
+  }
+
+  const fileExt = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+
+  // Unggah ke Storage bucket profile-photos
+  const { error: uploadError } = await supabase.storage
+    .from("profile-photos")
+    .upload(fileName, file, {
+      cacheControl: "3600",
+      upsert: false,
+    });
+
+  if (uploadError) {
+    return {
+      success: false,
+      error: uploadError.message || "Gagal mengunggah foto profil.",
+    };
+  }
+
+  // Dapatkan URL publik
+  const { data: urlData } = supabase.storage
+    .from("profile-photos")
+    .getPublicUrl(fileName);
+
+  const avatarUrl = urlData.publicUrl;
+
+  // Ambil avatar_url lama sebelum diperbarui, untuk dapat dihapus setelah berhasil
+  const { data: oldProfile } = await supabase
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", user.id)
+    .single();
+
+  // Simpan URL ke profiles.avatar_url
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({ avatar_url: avatarUrl })
+    .eq("id", user.id);
+
+  if (updateError) {
+    // Jika gagal menyimpan ke database, coba hapus file yang sudah diunggah
+    await supabase.storage.from("profile-photos").remove([fileName]);
+    return {
+      success: false,
+      error: updateError.message || "Gagal menyimpan URL foto profil.",
+    };
+  }
+
+  // Hapus file avatar lama setelah URL baru berhasil disimpan ke database.
+  // Hanya hapus jika path-nya berada di folder milik user yang sedang login.
+  if (oldProfile && oldProfile.avatar_url) {
+    const oldUrlParts = oldProfile.avatar_url.split("/profile-photos/");
+    if (oldUrlParts.length === 2) {
+      const oldFileName = oldUrlParts[1];
+      // Pastikan path file lama adalah {userId}/{fileName}, bukan folder pengguna lain
+      const oldFileParts = oldFileName.split("/");
+      if (oldFileParts.length >= 2 && oldFileParts[0] === user.id) {
+        const { error: removeError } = await supabase.storage
+          .from("profile-photos")
+          .remove([oldFileName]);
+        if (removeError) {
+          // Log tetapi jangan gagalkan upload baru yang sudah tersimpan
+          console.warn(
+            "[updateProfileAvatar] Gagal menghapus file avatar lama:",
+            removeError.message,
+          );
+        }
+      }
+    }
+  }
+
+  return { success: true, avatarUrl };
+}
+
+/**
+ * Menghapus foto profil pengguna dari Storage dan database.
+ *
+ * Menghapus file dari bucket profile-photos dan mengatur
+ * profiles.avatar_url menjadi NULL.
+ */
+export async function deleteProfileAvatar(): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+  }
+
+  // Ambil avatar_url saat ini untuk mengetahui nama file yang harus dihapus
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return {
+      success: false,
+      error: profileError?.message || "Gagal mengambil data profil.",
+    };
+  }
+
+  const avatarUrl = profile.avatar_url ?? null;
+
+  // Jika tidak ada avatar_url, tidak ada yang perlu dihapus dari Storage
+  if (!avatarUrl) {
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ avatar_url: null })
+      .eq("id", user.id);
+
+    if (updateError) {
+      return {
+        success: false,
+        error: updateError.message || "Gagal menghapus foto profil.",
+      };
+    }
+
+    return { success: true };
+  }
+
+  // Ekstrak nama file dari URL publik
+  // URL format: {supabaseUrl}/storage/v1/object/public/profile-photos/{userId}/{fileName}
+  const urlParts = avatarUrl.split("/profile-photos/");
+  if (urlParts.length !== 2) {
+    // URL tidak berasal dari bucket profile-photos, tidak dapat dihapus secara aman
+    return {
+      success: false,
+      error: "URL foto profil tidak valid atau bukan dari bucket profile-photos.",
+    };
+  }
+
+  const fileName = urlParts[1];
+
+  // Kosongkan profiles.avatar_url terlebih dahulu di database
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({ avatar_url: null })
+    .eq("id", user.id);
+
+  if (updateError) {
+    // Jika update database gagal, jangan hapus file Storage
+    return {
+      success: false,
+      error: updateError.message || "Gagal menyimpan perubahan profil.",
+    };
+  }
+
+  // Hapus file dari Storage setelah database berhasil diperbarui
+  const { error: removeError } = await supabase.storage
+    .from("profile-photos")
+    .remove([fileName]);
+
+  if (removeError) {
+    // File yatim lebih aman daripada URL gambar rusak yang menunjuk ke file yang sudah hilang
+    console.warn(
+      "[deleteProfileAvatar] Gagal menghapus file dari Storage, tetapi avatar_url sudah dikosongkan di database:",
+      removeError.message,
+    );
+  }
+
+  return { success: true };
 }
 
 /**

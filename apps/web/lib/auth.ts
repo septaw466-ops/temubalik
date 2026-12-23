@@ -4,6 +4,7 @@ export interface User {
   username?: string;
   email: string;
   nomorTelepon?: string;
+  avatarUrl?: string;
   createdAt: string;
   emailConfirmedAt?: string;
 }

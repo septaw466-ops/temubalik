@@ -46,8 +46,6 @@ export const CATEGORIES = [
   { id: "lainnya", label: "Lainnya", icon: "📦" },
 ] as const;
 
-const NOW = Date.now();
-
 /**
  * Menghasilkan stempel waktu untuk pengurutan laporan.
  * Laporan baru menggunakan createdAt. Laporan lama yang belum memiliki
@@ -68,107 +66,18 @@ export function generateReportId(): string {
   return Date.now().toString();
 }
 
-export const DUMMY_REPORTS: ReportItem[] = [
-  {
-    id: "1",
-    judul: "Dompet Kulit Hitam",
-    deskripsi:
-      "Dompet kulit hitam berisi KTP, SIM, dan beberapa kartu atm. Hilang di area kampus.",
-    lokasi: "Gedung Rektorat, Kampus Utama",
-    tanggal: "2 hari yang lalu",
-    status: "hilang",
-    gambar:
-      "https://images.unsplash.com/photo-1627123424574-724758594e93?w=400&h=300&fit=crop",
-    kategori: "dompet",
-    pelapor: "Andi Pratama",
-    createdAt: new Date(NOW - 2 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "2",
-    judul: "Kunci Sepeda Motor",
-    deskripsi:
-      "Kunci sepeda motor merk Honda dengan rantai kunci. Ditemukan di dekat parkiran sepeda motor.",
-    lokasi: "Parkiran Gedung A",
-    tanggal: "5 jam yang lalu",
-    status: "ditemukan",
-    gambar:
-      "/images/kunci-motor.jpg",
-    kategori: "kunci",
-    pelapor: "Budi Setiawan",
-    createdAt: new Date(NOW - 5 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "3",
-    judul: "Laptop MacBook Air",
-    deskripsi:
-      "Laptop MacBook Air M1 warna silver dengan stiker di casing. Hilang di perpustakaan.",
-    lokasi: "Perpustakaan Pusat, Lantai 2",
-    tanggal: "1 minggu yang lalu",
-    status: "hilang",
-    gambar:
-      "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400&h=300&fit=crop",
-    kategori: "elektronik",
-    pelapor: "Beni",
-    createdAt: new Date(NOW - 7 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "4",
-    judul: "KTM Mahasiswa",
-    deskripsi:
-      "Kartu Tanda Mahasiswa fakultas Teknik Informatika. Ditemukan di kantin kampus.",
-    lokasi: "Kantin Kampus",
-    tanggal: "3 hari yang lalu",
-    status: "ditemukan",
-    gambar:
-      "/images/ktm-mahasiswa.jpg",
-    kategori: "dokumen",
-    pelapor: "Siti",
-    createdAt: new Date(NOW - 3 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "5",
-    judul: "Tas Ransel Biru",
-    deskripsi:
-      "Tas ransel biru tua merk generic. Hilang di area aula kampus setelah acara seminar.",
-    lokasi: "Aula Kampus",
-    tanggal: "4 hari yang lalu",
-    status: "hilang",
-    gambar:
-      "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&h=300&fit=crop",
-    kategori: "tas",
-    pelapor: "Jeni",
-    createdAt: new Date(NOW - 4 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "6",
-    judul: "Sepatu Olahraga Putih",
-    deskripsi: "Sepatu olahraga putih ukuran 42. Ditemukan di lapangan bola.",
-    lokasi: "Lapangan Olahraga",
-    tanggal: "1 jam yang lalu",
-    status: "ditemukan",
-    gambar:
-      "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&h=300&fit=crop",
-    kategori: "sepatu",
-    pelapor: "Septi",
-    createdAt: new Date(NOW - 1 * 60 * 60 * 1000).toISOString(),
-  },
-];
-
 export function getReportsByStatus(status: ReportStatus) {
-  return DUMMY_REPORTS.filter((r) => r.status === status);
+  return getStoredReports().filter((r) => r.status === status);
 }
 
 export function getReportById(id: string) {
-  const dummy = DUMMY_REPORTS.find((r) => r.id === id);
-  if (dummy) return dummy;
   return getStoredReports().find((r) => r.id === id);
 }
 
-import { getCurrentUser } from "./auth";
 import { deletePhoto } from "./photoStore";
+import { getActiveIdentity } from "./identityStore";
 
 const STORAGE_KEY = 'temubalik_reports';
-const ACTIVE_USER_IDS_KEY = 'temubalik_active_user_ids';
 const IDENTITY_MAP_KEY = 'temubalik_identity_map';
 
 /**
@@ -312,36 +221,118 @@ export function addIdentityMapping(
 }
 
 /**
- * Mengembalikan daftar ID pengguna yang aktif untuk kompatibilitas CRUD
- * localStorage selama masa transisi ke Supabase Auth (UUID).
+ * Mengembalikan daftar ID pengguna yang aktif untuk CRUD.
+ *
+ * Semua identitas berasal dari identityStore (yang dikontrol oleh AuthProvider),
+ * bukan dari temubalik_active_user_ids mentah di localStorage.
  *
  * Aturan:
- * - Jika temubalik_active_user_ids belum tersedia (null), fallback ke
- *   getCurrentUser() dari autentikasi lama.
- * - Jika key tersedia dan berisi array, gunakan ID tersebut.
- * - Jika key berisi [], kembalikan array kosong tanpa fallback.
- * - JSON rusak atau format invalid ditangani dengan aman.
- * - Aman untuk SSR ketika window/localStorage tidak tersedia.
+ * - Jika identityReady === false, kembalikan [] (CRUD ditolak).
+ * - Jika identityReady === true, kembalikan activeUserIds dari identityStore
+ *   ([uuid], [uuid, legacyId], [legacyId], atau []).
+ * - Tidak ada fallback ke getCurrentUser() (legacy ID) saat identitas belum siap.
+ * - Aman untuk SSR (identityStore mengembalikan default kosong).
  */
 export function getActiveUserIds(): string[] {
-  if (typeof window === 'undefined') return [];
+  const identity = getActiveIdentity();
+  if (!identity.identityReady) return [];
+  return [...identity.activeUserIds];
+}
 
-  try {
-    const raw = localStorage.getItem(ACTIVE_USER_IDS_KEY);
-    if (raw === null) {
-      const legacyUser = getCurrentUser();
-      return legacyUser ? [legacyUser.id] : [];
+/**
+ * Mengembalikan daftar identitas pengguna yang aktif untuk CRUD identitas-aware.
+ *
+ * Ini adalah wrapper di sekitar getActiveUserIds() yang fokus pada
+ * identitas-aware selama masa transisi ke Supabase Auth (UUID).
+ *
+ * Mengembalikan activeUserIds dari identityStore:
+ * - [uuid] jika hanya UUID Supabase tersedia
+ * - [uuid, legacyId] jika UUID dan legacyId terhubung melalui mapping
+ * - [legacyId] jika hanya legacy ID tersedia (legacy-only)
+ * - [] jika tidak ada identitas yang siap (identityReady === false)
+ *
+ * Aman untuk SSR (mengembalikan [] jika window tidak tersedia atau identityReady === false).
+ */
+export function getUserIdentities(): string[] {
+  return getActiveUserIds();
+}
+
+/**
+ * Memeriksa apakah dua ID pengguna (idA dan idB) milik pengguna yang sama.
+ *
+ * Mengembalikan true jika:
+ * - idA dan idB sama secara langsung (idA === idB), atau
+ * - idA dan idB terhubung melalui entri identity mapping yang valid
+ *   (misalnya UUID Supabase dan legacy ID milik pengguna yang sama).
+ *
+ * Mengembalikan false jika:
+ * - Salah satu ID kosong, atau
+ * - Tidak ada entri mapping yang menghubungkan keduanya, atau
+ * - Mereka milik pengguna yang berbeda.
+ *
+ * Aman untuk SSR (mengembalikan false jika window tidak tersedia).
+ */
+export function isSameUser(idA: string, idB: string): boolean {
+  if (!idA || !idB || idA.trim() === '' || idB.trim() === '') return false;
+
+  const normalizedA = idA.trim();
+  const normalizedB = idB.trim();
+
+  // Sama secara langsung
+  if (normalizedA === normalizedB) return true;
+
+  // Cari entri mapping yang mengandung masing-masing ID
+  const map = getStoredIdentityMap();
+  const entryForA = map.find(
+    (e) => e.uuid === normalizedA || e.legacyId === normalizedA
+  );
+  const entryForB = map.find(
+    (e) => e.uuid === normalizedB || e.legacyId === normalizedB
+  );
+
+  // Jika keduanya terhubung melalui entri mapping yang sama, milik pengguna yang sama
+  if (entryForA && entryForB && entryForA === entryForB) return true;
+
+  return false;
+}
+
+/**
+ * Mengembalikan userId yang valid dari activeUserIds untuk reportUserId.
+ *
+ * Jika reportUserId sudah termasuk dalam activeIds, kembalikan reportUserId.
+ * Jika reportUserId terhubung melalui identity mapping dengan salah satu ID
+ * dalam activeIds, kembalikan ID dari activeIds yang cocok.
+ * Jika tidak ada kecocokan, kembalikan reportUserId (tidak ada normalisasi yang mungkin).
+ *
+ * Aman untuk SSR (mengembalikan reportUserId jika window tidak tersedia).
+ */
+export function normalizeUserId(
+  reportUserId: string,
+  activeIds: string[]
+): string {
+  if (!reportUserId || reportUserId.trim() === '') return reportUserId;
+
+  const normalizedReportUserId = reportUserId.trim();
+
+  // Jika sudah termasuk dalam activeIds, gunakan langsung
+  if (activeIds.includes(normalizedReportUserId)) return normalizedReportUserId;
+
+  // Cari apakah reportUserId terhubung melalui mapping dengan salah satu activeIds
+  const map = getStoredIdentityMap();
+  const activeSet = new Set(activeIds);
+
+  for (const entry of map) {
+    // Jika reportUserId adalah uuid atau legacyId dalam entri mapping
+    if (entry.uuid === normalizedReportUserId || entry.legacyId === normalizedReportUserId) {
+      // Cek apakah sisi lain dari mapping ada dalam activeIds
+      const otherId =
+        entry.uuid === normalizedReportUserId ? entry.legacyId : entry.uuid;
+      if (activeSet.has(otherId)) return otherId;
     }
-
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed.filter(
-      (id): id is string => typeof id === 'string' && id.trim() !== ''
-    );
-  } catch {
-    return [];
   }
+
+  // Tidak ada normalisasi yang mungkin, kembalikan reportUserId asli
+  return normalizedReportUserId;
 }
 
 export function getStoredReports(): ReportItem[] {
@@ -357,7 +348,7 @@ export function getStoredReports(): ReportItem[] {
 }
 
 export function getAllReports(): ReportItem[] {
-  return [...DUMMY_REPORTS, ...getStoredReports()].sort((a, b) => {
+  return [...getStoredReports()].sort((a, b) => {
     return reportSortTime(b) - reportSortTime(a);
   });
 }
@@ -394,10 +385,6 @@ export function updateReport(
   if (activeUserIds.length === 0) return null;
 
   try {
-    // Jangan izinkan update data dummy bawaan
-    const isDummy = DUMMY_REPORTS.some((r) => r.id === id);
-    if (isDummy) return null;
-
     const existing = getStoredReports();
     const index = existing.findIndex((r) => r.id === id);
     if (index === -1) return null;
@@ -408,7 +395,12 @@ export function updateReport(
     if (!report.userId) return null;
 
     // Hanya pemilik laporan yang boleh mengedit (cek terhadap seluruh ID aktif)
-    if (!activeUserIds.includes(report.userId)) return null;
+    // Menggunakan isSameUser untuk mengenali UUID dan legacyId milik pengguna yang sama
+    // melalui identity mapping yang valid.
+    const isOwner = activeUserIds.some((activeId) =>
+      isSameUser(report.userId ?? '', activeId)
+    );
+    if (!isOwner) return null;
 
     // userId dan createdAt tidak boleh diubah melalui update.
     // Nilai existing selalu diprioritaskan meski updates mengandung properti tersebut.
@@ -432,10 +424,6 @@ export async function deleteReport(id: string): Promise<boolean> {
   if (activeUserIds.length === 0) return false;
 
   try {
-    // Jangan izinkan penghapusan data dummy bawaan
-    const isDummy = DUMMY_REPORTS.some((r) => r.id === id);
-    if (isDummy) return false;
-
     const existing = getStoredReports();
     const index = existing.findIndex((r) => r.id === id);
     if (index === -1) return false;
@@ -446,7 +434,12 @@ export async function deleteReport(id: string): Promise<boolean> {
     if (!report.userId) return false;
 
     // Hanya pemilik laporan yang boleh menghapus (cek terhadap seluruh ID aktif)
-    if (!activeUserIds.includes(report.userId)) return false;
+    // Menggunakan isSameUser untuk mengenali UUID dan legacyId milik pengguna yang sama
+    // melalui identity mapping yang valid.
+    const isOwner = activeUserIds.some((activeId) =>
+      isSameUser(report.userId ?? '', activeId)
+    );
+    if (!isOwner) return false;
 
     const filtered = existing.filter((r) => r.id !== id);
     if (filtered.length === existing.length) return false;
@@ -499,10 +492,6 @@ export function saveClaim(
   const report = getReportById(reportId);
   if (!report) return null;
 
-  // Jangan izinkan klaim laporan dummy bawaan
-  const isDummy = DUMMY_REPORTS.some((r) => r.id === reportId);
-  if (isDummy) return null;
-
   // Jangan izinkan klaim laporan tanpa userId
   if (!report.userId) return null;
 
@@ -511,17 +500,17 @@ export function saveClaim(
   // Tolak operasi jika tidak ada identitas aktif
   if (activeUserIds.length === 0) return null;
 
-  // Pastikan claimerId termasuk dalam identitas aktif
-  if (!activeUserIds.includes(claimerId)) return null;
+  // Pastikan claimerId termasuk dalam identitas aktif (menggunakan identity mapping)
+  if (!activeUserIds.some((id) => isSameUser(id, claimerId))) return null;
 
-  // Jangan izinkan klaim laporan sendiri (cek ID tunggal)
-  if (report.userId === claimerId) return null;
+  // Jangan izinkan klaim laporan sendiri (cek melalui identity mapping)
+  if (isSameUser(report.userId ?? '', claimerId)) return null;
 
   // Jangan izinkan klaim laporan sendiri melalui identity mapping.
   // Jika claimerId dan report.userId sama-sama terdaftar dalam activeUserIds,
   // anggap keduanya milik pengguna yang sama meski string ID berbeda
   // (misalnya UUID vs legacy ID tanpa identity mapping yang lengkap).
-  if (activeUserIds.includes(report.userId)) {
+  if (activeUserIds.some((id) => isSameUser(report.userId ?? '', id))) {
     return null;
   }
 
@@ -532,7 +521,9 @@ export function saveClaim(
   // Periksa seluruh identitas aktif, bukan hanya claimerId yang sedang digunakan.
   const existingClaims = getStoredClaims();
   const hasExistingClaim = existingClaims.some(
-    (c) => c.reportId === reportId && activeUserIds.includes(c.claimerId)
+    (c) =>
+      c.reportId === reportId &&
+      activeUserIds.some((id) => isSameUser(id, c.claimerId))
   );
   if (hasExistingClaim) return null;
 
@@ -559,7 +550,7 @@ export function getClaimsByReportId(reportId: string): Claim[] {
 }
 
 export function getClaimsByUserId(userId: string): Claim[] {
-  return getStoredClaims().filter((c) => c.claimerId === userId);
+  return getStoredClaims().filter((c) => isSameUser(c.claimerId, userId));
 }
 
 export function getClaimById(id: string): Claim | null {
@@ -595,15 +586,16 @@ export function updateClaimStatus(
     // Parameter userId dari pemanggil tidak boleh digunakan sebagai fallback autentikasi.
     if (activeUserIds.length === 0) return null;
 
-    // Pastikan userId pemanggil termasuk dalam identitas aktif
-    if (!activeUserIds.includes(userId)) return null;
+    // Pastikan userId pemanggil termasuk dalam identitas aktif (menggunakan identity mapping)
+    if (!activeUserIds.some((id) => isSameUser(id, userId))) return null;
 
     // Pastikan report.userId juga termasuk dalam identitas aktif sebelum
-    // mengizinkan pemilik laporan merespons klaim
-    if (!activeUserIds.includes(report.userId)) return null;
+    // mengizinkan pemilik laporan merespons klaim (menggunakan identity mapping)
+    if (!activeUserIds.some((id) => isSameUser(report.userId ?? '', id))) return null;
 
-    // Validasi nilai status agar hanya status yang diizinkan yang dapat disimpan
-    if (!['pending', 'approved', 'rejected'].includes(status)) return null;
+    // Validasi nilai status: pemilik hanya boleh mengubah pending menjadi
+    // approved atau rejected. Tidak boleh mengubah kembali menjadi pending.
+    if (!['approved', 'rejected'].includes(status)) return null;
 
     claims[index] = {
       ...claim,
@@ -628,11 +620,6 @@ export function canClaimReport(
     return { allowed: false, reason: 'Laporan tidak ditemukan.' };
   }
 
-  const isDummy = DUMMY_REPORTS.some((r) => r.id === reportId);
-  if (isDummy) {
-    return { allowed: false, reason: 'Laporan dummy tidak dapat diklaim.' };
-  }
-
   if (!report.userId) {
     return { allowed: false, reason: 'Laporan tidak memiliki pemilik terdaftar.' };
   }
@@ -644,16 +631,16 @@ export function canClaimReport(
     return { allowed: false, reason: 'Tidak ada identitas pengguna yang aktif.' };
   }
 
-  // Pastikan userId termasuk dalam identitas aktif
-  if (!activeUserIds.includes(userId)) {
+  // Pastikan userId termasuk dalam identitas aktif (menggunakan identity mapping)
+  if (!activeUserIds.some((id) => isSameUser(id, userId))) {
     return {
       allowed: false,
       reason: 'Identitas Anda tidak terdaftar sebagai pengguna aktif.',
     };
   }
 
-  // Anda tidak dapat mengklaim laporan sendiri (cek ID tunggal)
-  if (report.userId === userId) {
+  // Anda tidak dapat mengklaim laporan sendiri (cek melalui identity mapping)
+  if (isSameUser(report.userId ?? '', userId)) {
     return { allowed: false, reason: 'Anda tidak dapat mengklaim laporan sendiri.' };
   }
 
@@ -661,7 +648,7 @@ export function canClaimReport(
   // Jika userId dan report.userId sama-sama terdaftar dalam activeUserIds,
   // anggap keduanya milik pengguna yang sama meski string ID berbeda
   // (misalnya UUID vs legacy ID tanpa identity mapping yang lengkap).
-  if (activeUserIds.includes(report.userId)) {
+  if (activeUserIds.some((id) => isSameUser(report.userId ?? '', id))) {
     return { allowed: false, reason: 'Anda tidak dapat mengklaim laporan sendiri.' };
   }
 
@@ -673,7 +660,9 @@ export function canClaimReport(
   // bukan hanya userId yang sedang digunakan
   const existingClaims = getStoredClaims();
   const hasExistingClaim = existingClaims.some(
-    (c) => c.reportId === reportId && activeUserIds.includes(c.claimerId)
+    (c) =>
+      c.reportId === reportId &&
+      activeUserIds.some((id) => isSameUser(id, c.claimerId))
   );
   if (hasExistingClaim) {
     return { allowed: false, reason: 'Anda sudah mengajukan klaim untuk laporan ini.' };

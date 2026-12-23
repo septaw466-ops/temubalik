@@ -24,6 +24,17 @@ export default function Navbar() {
     router.push("/");
   };
 
+  const rememberProfileOrigin = () => {
+    if (typeof window === "undefined") return;
+
+    const currentPath =
+      window.location.pathname + window.location.search + window.location.hash;
+
+    if (currentPath !== "/profil") {
+      sessionStorage.setItem("from_profil", currentPath);
+    }
+  };
+
   // While hydration is in progress, show the logged-out state to avoid mismatch.
   const isLoggedIn = !isLoading && !!user;
 
@@ -69,21 +80,48 @@ export default function Navbar() {
           <div className="flex items-center gap-3">
             {isLoggedIn ? (
               <>
-                <span className="text-sm font-medium text-[#6B7280] hidden md:inline">
-                  Halo, {user.username ?? "Pengguna TEMUBALIK"}
-                </span>
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-[#13527D] bg-white border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
-                >
-                  Dashboard
-                </Link>
-                <button
-                  onClick={handleLogout}
-                  className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-white bg-[#C2410C] rounded-lg hover:bg-[#9B2226] transition-colors"
-                >
-                  Keluar
-                </button>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt="Foto profil"
+                        className="w-7 h-7 rounded-full border border-[#E5E7EB] object-cover"
+                      />
+                    ) : (
+                      <div className="w-7 h-7 rounded-full border border-[#E5E7EB] bg-[#F3F4F6] flex items-center justify-center text-[#9CA3AF] text-xs">
+                        ?
+                      </div>
+                    )}
+                    <span className="text-sm font-medium text-[#6B7280] hidden md:inline">
+                      Halo, {user.username ?? "Pengguna TEMUBALIK"}
+                    </span>
+                  </div>
+                  <Link
+                    href="/profil"
+                    onPointerDown={rememberProfileOrigin}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        rememberProfileOrigin();
+                      }
+                    }}
+                    className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-[#13527D] bg-white border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
+                  >
+                    Profil
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-[#13527D] bg-white border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
+                  >
+                    Dashboard
+                  </Link>
+                  <button
+                    onClick={handleLogout}
+                    className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-white bg-[#C2410C] rounded-lg hover:bg-[#9B2226] transition-colors"
+                  >
+                    Keluar
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -174,6 +212,18 @@ export default function Navbar() {
                   <p className="block px-3 py-2 text-sm font-medium text-[#6B7280]">
                     Halo, {user.username ?? "Pengguna TEMUBALIK"}
                   </p>
+                  <Link
+                    href="/profil"
+                    onPointerDown={rememberProfileOrigin}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        rememberProfileOrigin();
+                      }
+                    }}
+                    className="mt-2 block w-full text-center px-4 py-2 text-sm font-semibold text-[#13527D] border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
+                  >
+                    Profil
+                  </Link>
                   <Link
                     href="/dashboard"
                     className="mt-2 block w-full text-center px-4 py-2 text-sm font-semibold text-[#13527D] border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
