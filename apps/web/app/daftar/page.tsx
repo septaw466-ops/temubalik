@@ -10,7 +10,7 @@ import { useAuth } from "@/components/AuthProvider";
 export default function DaftarPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const { register, isLoading } = useAuth();
+  const { register, registerSupabase, isLoading } = useAuth();
   const [nama, setNama] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -19,6 +19,7 @@ export default function DaftarPage() {
   const [error, setError] = useState("");
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [useSupabase, setUseSupabase] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,22 +27,42 @@ export default function DaftarPage() {
     setIsSubmitting(true);
 
     try {
-      const result = await register(
-        nama,
-        username,
-        email,
-        password,
-        nomorTelepon
-      );
-      if (result.success) {
-        if (result.requiresVerification) {
-          setShowVerificationModal(true);
-          return;
+      if (useSupabase) {
+        const result = await registerSupabase(
+          nama,
+          username,
+          email,
+          password,
+          nomorTelepon
+        );
+        if (result.success) {
+          if (result.requiresVerification) {
+            setShowVerificationModal(true);
+            return;
+          }
+          const next = pathname === "/masuk" ? "/" : "/laporan";
+          router.push(next);
+        } else {
+          setError(result.error ?? "Gagal mendaftar. Coba lagi.");
         }
-        const next = pathname === "/masuk" ? "/" : "/laporan";
-        router.push(next);
       } else {
-        setError(result.error ?? "Gagal mendaftar. Coba lagi.");
+        const result = await register(
+          nama,
+          username,
+          email,
+          password,
+          nomorTelepon
+        );
+        if (result.success) {
+          if (result.requiresVerification) {
+            setShowVerificationModal(true);
+            return;
+          }
+          const next = pathname === "/masuk" ? "/" : "/laporan";
+          router.push(next);
+        } else {
+          setError(result.error ?? "Gagal mendaftar. Coba lagi.");
+        }
       }
     } catch {
       setError("Terjadi kesalahan. Coba lagi nanti.");
@@ -85,6 +106,32 @@ export default function DaftarPage() {
                 {error}
               </div>
             )}
+
+            <div className="flex items-center gap-2 mb-6">
+              <button
+                type="button"
+                onClick={() => setUseSupabase(false)}
+                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                  !useSupabase
+                    ? "text-white bg-[#13527D] shadow-sm"
+                    : "text-[#6B7280] bg-[#F3F4F6] hover:bg-[#E5E7EB]"
+                }`}
+              >
+                Akun TEMUBALIK (legacy)
+              </button>
+              <button
+                type="button"
+                onClick={() => setUseSupabase(true)}
+                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                  useSupabase
+                    ? "text-white bg-[#13527D] shadow-sm"
+                    : "text-[#6B7280] bg-[#F3F4F6] hover:bg-[#E5E7EB]"
+                }`}
+              >
+                Akun Supabase (UUID)
+              </button>
+            </div>
+
             {showVerificationModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-6">
                 <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center border border-[#E5E7EB]">

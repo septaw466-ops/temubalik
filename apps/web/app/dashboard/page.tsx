@@ -9,10 +9,14 @@ import ReportImage from "@/components/ReportImage";
 import { useAuth } from "@/components/AuthProvider";
 import {
   getAllReports,
+  getReportById,
   ReportItem,
   ReportStatus,
   deleteReport,
+  reportSortTime,
+  isSameUser,
 } from "@/lib/data";
+import { getAllReportsDb, deleteReportDb, getReportByIdDb } from "@/lib/supabase/reports";
 
 const statusConfig: Record<
   ReportStatus,
@@ -46,17 +50,49 @@ export default function DashboardPage() {
       router.replace("/masuk");
       return;
     }
-    const load = () => {
-      const all = getAllReports();
-      const own = all.filter((r) => String(r.userId) === String(user.id));
-      setReports(own);
-      setIsLoading(false);
+    let cancelled = false;
+
+    const load = async () => {
+      // Ambil laporan dari Supabase DB
+      let dbReports: ReportItem[] = [];
+      try {
+        dbReports = await getAllReportsDb();
+      } catch {
+        dbReports = [];
+      }
+
+      // Ambil laporan legacy dari localStorage
+      const localReports = getAllReports();
+
+      // Gabungkan: prioritaskan Supabase DB, deduplikasi berdasarkan id
+      const dbIds = new Set(dbReports.map((r) => r.id));
+      const merged = [
+        ...dbReports,
+        ...localReports.filter((r) => !dbIds.has(r.id)),
+      ];
+
+      // Urutkan terbaru ke terlama setelah digabungkan
+      merged.sort((a, b) => reportSortTime(b) - reportSortTime(a));
+
+      // Filter hanya laporan milik pengguna yang login
+      const own = merged.filter(
+        (r) => isSameUser(r.userId ?? '', user.id)
+      );
+
+      if (!cancelled) {
+        setReports(own);
+        setIsLoading(false);
+      }
     };
+
     load();
 
     const handleStorage = () => load();
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [user, router]);
 
   const handleLogout = () => {
@@ -67,8 +103,43 @@ export default function DashboardPage() {
   const handleDelete = async (id: string) => {
     setIsDeleting(id);
     try {
-      const success = await deleteReport(id);
-      if (success) {
+      // Tentukan sumber laporan sebelum menghapus
+      let inDb = false;
+      let dbCheckError = false;
+      try {
+        const dbReport = await getReportByIdDb(id);
+        inDb = dbReport !== null;
+      } catch {
+        dbCheckError = true;
+      }
+
+      if (dbCheckError) {
+        alert("Gagal memeriksa sumber laporan. Coba lagi.");
+        return;
+      }
+
+      const inLocal = !!getReportById(id);
+
+      let dbSuccess = true;  // default: tidak ada di Supabase, tidak perlu dihapus dari sana
+      let localSuccess = true; // default: tidak ada di localStorage, tidak perlu dihapus dari sana
+
+      if (inDb) {
+        try {
+          dbSuccess = await deleteReportDb(id);
+        } catch {
+          dbSuccess = false;
+        }
+      }
+
+      if (inLocal) {
+        try {
+          localSuccess = await deleteReport(id);
+        } catch {
+          localSuccess = false;
+        }
+      }
+
+      if (dbSuccess && localSuccess) {
         setReports((prev) => prev.filter((r) => r.id !== id));
       } else {
         alert("Gagal menghapus laporan. Coba lagi.");
@@ -226,7 +297,7 @@ export default function DashboardPage() {
 
                     <div className="flex items-center gap-2">
                       <Link
-                        href={`/laporan/${report.id}`}
+                        href={`/laporan/${report.id}?from=/dashboard`}
                         className="px-4 py-2 text-sm font-semibold text-[#13527D] border border-[#E5E7EB] rounded-lg hover:bg-[#F3F4F6] transition-colors"
                       >
                         Lihat Detail
